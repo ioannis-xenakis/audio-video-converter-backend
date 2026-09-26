@@ -1,7 +1,5 @@
 package com.johnxenakis.converter.conversion.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.johnxenakis.converter.conversion.config.GCSConfig;
 import com.johnxenakis.converter.conversion.util.MimeTypeUtil;
 import com.johnxenakis.converter.dto.JobPayload;
 import org.slf4j.Logger;
@@ -15,31 +13,27 @@ public class ConversionJobListener {
     private static final Logger logger = LoggerFactory.getLogger(ConversionJobListener.class);
 
     private final MediaConversionService mediaConversionService;
-    private final ObjectMapper objectMapper;
-    private final GcsHelper gcsHelper;
-    private final GCSConfig gcsConfig;
 
     @Autowired
     public ConversionJobListener(
-            MediaConversionService mediaConversionService,
-            ObjectMapper objectMapper,
-            GcsHelper gcsHelper,
-            GCSConfig gcsConfig) {
+            MediaConversionService mediaConversionService) {
         this.mediaConversionService = mediaConversionService;
-        this.objectMapper = objectMapper;
-        this.gcsHelper = gcsHelper;
-        this.gcsConfig = gcsConfig;
     }
 
     @KafkaListener(
             topics = "conversion-jobs",
             groupId = "conversion-service",
             containerFactory = "kafkaListenerContainerFactory")
-    public void listen(JobPayload job) throws Exception {
+    public void listen(JobPayload job) {
+        if (job == null) {
+            logger.error("Received null conversion job");
+            return;
+        }
         logger.info("Received job: {}", job);
 
         // Automatically resolve MIME type from format
         String mimeTypeResult = MimeTypeUtil.resolveMimeType(job.getOutputFormat(), null);
+        logger.info("Auto-resolved mime type by MimeTypeUtil: {}", mimeTypeResult);
         job.setMimeType(mimeTypeResult);
 
         String fileId = job.getFileId();
@@ -49,8 +43,7 @@ public class ConversionJobListener {
         try {
             mediaConversionService.convertMedia(
                     0L, // estimated size placeholder
-                    gcsConfig.getInputBucket(),
-                    gcsConfig.getOutputBucket(),
+                    "converted",
                     fileId,
                     mimeType,
                     outputFormat,
@@ -59,7 +52,7 @@ public class ConversionJobListener {
             );
             logger.info("Conversion completed for {}", fileId);
         } catch (Exception e) {
-            logger.error("Conversion failed for " + fileId + ": " + e.getMessage());
+            logger.error("Conversion failed for {}: {}", fileId, e.getMessage());
         }
     }
 }

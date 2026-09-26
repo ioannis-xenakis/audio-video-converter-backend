@@ -23,6 +23,9 @@ public class SmartOutputStrategy {
             Path tempFilePath,
             long estimatedSizeInBytes
     ) {
+        if (format == null) {
+            throw new IllegalArgumentException("Output format must not be null");
+        }
         boolean requiresSeek = FORMATS_REQUIRING_SEEK.contains(format.toLowerCase());
         boolean isLarge = estimatedSizeInBytes > 1_000_000_000L; // 1GB threshold
 
