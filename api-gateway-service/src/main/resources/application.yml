@@ -19,7 +19,7 @@ spring:
             - StripPrefix=2
 
         - id: conversion-service
-          uri: http//conversion-service:8080
+          uri: http://conversion-service:8080
           predicates:
             - Path=/api/conversion/**
           filters:
