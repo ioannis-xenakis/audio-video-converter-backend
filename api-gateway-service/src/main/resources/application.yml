@@ -33,7 +33,7 @@ spring:
             - StripPrefix=2
 
         - id: storage-service
-          uri: http//storage-service:8083
+          uri: http://storage-service:8083
           predicates:
             - Path=/internal/storage/**
           filters:
