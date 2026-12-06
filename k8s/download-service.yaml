@@ -20,6 +20,8 @@ spec:
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: "prod"
+            - name: STORAGE_SERVICE_URL
+              value: "http://storage-service:8083"
 
 ---
 apiVersion: v1

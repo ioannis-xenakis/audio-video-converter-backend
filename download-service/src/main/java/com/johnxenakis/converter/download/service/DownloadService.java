@@ -1,45 +1,73 @@
 package com.johnxenakis.converter.download.service;
 
-import com.google.cloud.ReadChannel;
-import com.google.cloud.storage.Blob;
-import com.google.cloud.storage.BlobId;
-import com.google.cloud.storage.Storage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
+import java.io.FilterInputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.nio.channels.Channels;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 @Service
 public class DownloadService {
-    private final Storage storage;
-    private final String bucketName;
+    private final RestClient restClient;
+    private final String storageServiceUrl;
 
-    public DownloadService(Storage storage,
-                           @Value("${app.gcs.bucket-name}") String bucketName) {
-        this.storage = storage;
-        this.bucketName = bucketName;
+    public DownloadService(
+            RestClient restClient,
+            @Value("${storage-service.url}") String storageServiceUrl
+    ) {
+        this.restClient = restClient;
+        this.storageServiceUrl = storageServiceUrl;
     }
 
-    public ResponseEntity<InputStreamResource> download(String blobName,
+    public ResponseEntity<InputStreamResource> download(String fileId,
                                                         String mimeType,
                                                         String outputFormat) {
-        BlobId blobId = BlobId.of(bucketName, blobName);
-        Blob blob = storage.get(blobId);
-
-        if (blob == null || !blob.exists()) {
-            return ResponseEntity.notFound().build();
+        Path downloadedFile;
+        try {
+            downloadedFile = Files.createTempFile("download-", ".bin");
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not create temporary download file", e);
         }
 
-        ReadChannel reader = blob.reader();
-        InputStream inputStream = Channels.newInputStream(reader);
+        HttpStatusCode status;
+        try {
+            status = restClient.get()
+                    .uri(storageServiceUrl + "/api/storage/files/{id}", fileId)
+                    .exchange((request, response) -> {
+                        HttpStatusCode responseStatus = response.getStatusCode();
+                        if (responseStatus.is2xxSuccessful()) {
+                            try (InputStream responseBody = response.getBody()) {
+                                Files.copy(responseBody, downloadedFile, StandardCopyOption.REPLACE_EXISTING);
+                            }
+                        }
+                        return responseStatus;
+                    });
+        } catch (RuntimeException e) {
+            deleteTemporaryFile(downloadedFile, e);
+            throw new IllegalStateException("Could not download file from Storage Service: " + fileId, e);
+        }
 
-        String filename = buildFilename(blobName, outputFormat);
+        if (status.value() == 404) {
+            deleteTemporaryFile(downloadedFile, null);
+            return ResponseEntity.notFound().build();
+        }
+        if (!status.is2xxSuccessful()) {
+            deleteTemporaryFile(downloadedFile, null);
+            throw new IllegalStateException("Storage Service returned HTTP " + status);
+        }
+
+        String filename = buildFilename(fileId, outputFormat);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(
@@ -48,18 +76,43 @@ public class DownloadService {
         headers.setContentDisposition(
                 ContentDisposition.attachment().filename(filename).build());
 
-        return ResponseEntity
-                .ok()
-                .headers(headers)
-                .body(new InputStreamResource(inputStream));
+        try {
+            InputStream fileStream = Files.newInputStream(downloadedFile);
+            InputStreamResource resource = new InputStreamResource(new FilterInputStream(fileStream) {
+                @Override
+                public void close() throws IOException {
+                    try {
+                        super.close();
+                    } finally {
+                        Files.deleteIfExists(downloadedFile);
+                    }
+                }
+            });
+            return ResponseEntity.ok().headers(headers).body(resource);
+        } catch (IOException e) {
+            deleteTemporaryFile(downloadedFile, e);
+            throw new IllegalStateException("Could not open downloaded file: " + fileId, e);
+        }
     }
 
-    private String buildFilename(String blobName, String outputFormat) {
-        if (outputFormat == null || outputFormat.isBlank()) {
-            return blobName;
+    private void deleteTemporaryFile(Path file, Exception priorFailure) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException cleanupException) {
+            if (priorFailure != null) {
+                priorFailure.addSuppressed(cleanupException);
+            } else {
+                throw new IllegalStateException("Could not delete temporary download file", cleanupException);
+            }
         }
-        int dotIndex = blobName.lastIndexOf('.');
-        String base = dotIndex > 0 ? blobName.substring(0, dotIndex) : blobName;
+    }
+
+    private String buildFilename(String fileId, String outputFormat) {
+        if (outputFormat == null || outputFormat.isBlank()) {
+            return fileId;
+        }
+        int dotIndex = fileId.lastIndexOf('.');
+        String base = dotIndex > 0 ? fileId.substring(0, dotIndex) : fileId;
         return base + "." + outputFormat;
     }
 }
