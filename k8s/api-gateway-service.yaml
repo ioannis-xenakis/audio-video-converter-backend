@@ -20,6 +20,14 @@ spec:
           env:
             - name: SPRING_PROFILES_ACTIVE
               value: "prod"
+            - name: UPLOAD_SERVICE_URL
+              value: "http://upload-service:8081"
+            - name: CONVERSION_SERVICE_URL
+              value: "http://conversion-service:8080"
+            - name: DOWNLOAD_SERVICE_URL
+              value: "http://download-service:8082"
+            - name: STORAGE_SERVICE_URL
+              value: "http://storage-service:8083"
 
 ---
 apiVersion: v1
