@@ -62,7 +62,7 @@ public class DownloadService {
             deleteTemporaryFile(downloadedFile, null);
             return ResponseEntity.notFound().build();
         }
-        if (!status.is2xxSuccessful()) {
+        if (status != null && !status.is2xxSuccessful()) {
             deleteTemporaryFile(downloadedFile, null);
             throw new IllegalStateException("Storage Service returned HTTP " + status);
         }
