@@ -58,7 +58,7 @@ public class DownloadService {
             throw new IllegalStateException("Could not download file from Storage Service: " + fileId, e);
         }
 
-        if (status.value() == 404) {
+        if (status != null && status.value() == 404) {
             deleteTemporaryFile(downloadedFile, null);
             return ResponseEntity.notFound().build();
         }
