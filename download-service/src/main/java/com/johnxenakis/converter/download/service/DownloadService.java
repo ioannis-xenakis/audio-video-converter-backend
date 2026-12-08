@@ -95,6 +95,29 @@ public class DownloadService {
         }
     }
 
+    public Path downloadToDirectory(String fileId,
+                                    String mimeType,
+                                    String outputFormat,
+                                    Path directory) {
+        ResponseEntity<InputStreamResource> response = download(fileId, mimeType, outputFormat);
+        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+            throw new IllegalStateException("Could not download file from Storage Service: " + fileId);
+        }
+
+        Path filename = Path.of(buildFilename(fileId, outputFormat)).getFileName();
+        if (filename == null) {
+            throw new IllegalArgumentException("Invalid filename: " + fileId);
+        }
+        Path destination = directory.resolve(filename);
+        try (InputStream input = response.getBody().getInputStream()) {
+            Files.createDirectories(directory);
+            Files.copy(input, destination, StandardCopyOption.REPLACE_EXISTING);
+            return destination;
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not save downloaded file: " + destination, e);
+        }
+    }
+
     private void deleteTemporaryFile(Path file, Exception priorFailure) {
         try {
             Files.deleteIfExists(file);

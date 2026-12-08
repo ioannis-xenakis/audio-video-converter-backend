@@ -10,6 +10,8 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,5 +61,27 @@ class DownloadServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         server.verify();
+    }
+
+    @Test
+    void downloadsFileToDirectoryUsingOutputFilename() throws IOException {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(STORAGE_URL + "/api/storage/files/file-123"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("converted data", MediaType.APPLICATION_OCTET_STREAM));
+        DownloadService service = new DownloadService(builder.build(), STORAGE_URL);
+        Path directory = Files.createTempDirectory("download-service-test-");
+
+        try {
+            Path downloadedFile = service.downloadToDirectory("file-123", null, "mp3", directory);
+
+            assertEquals(directory.resolve("file-123.mp3"), downloadedFile);
+            assertEquals("converted data", Files.readString(downloadedFile));
+            server.verify();
+        } finally {
+            Files.deleteIfExists(directory.resolve("file-123.mp3"));
+            Files.deleteIfExists(directory);
+        }
     }
 }
