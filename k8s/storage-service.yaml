@@ -14,7 +14,8 @@ spec:
     spec:
       containers:
         - name: storage-service
-          image: your-docker-registry/storage-service:latest
+          image: storage-service:dev
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8083
           env:

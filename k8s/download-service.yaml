@@ -14,7 +14,8 @@ spec:
     spec:
       containers:
         - name: download-service
-          image: your-docker-registry/download-service:latest
+          image: download-service:dev
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8082
           env:

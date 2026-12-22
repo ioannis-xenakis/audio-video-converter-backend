@@ -14,7 +14,8 @@ spec:
     spec:
       containers:
         - name: api-gateway-service
-          image: your-docker-registry/api-gateway-service:latest
+          image: api-gateway-service:dev
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8085
           env:

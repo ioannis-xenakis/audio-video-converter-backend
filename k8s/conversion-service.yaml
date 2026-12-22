@@ -14,7 +14,8 @@ spec:
     spec:
       containers:
         - name: conversion-service
-          image: your-docker-registry/conversion-service:latest
+          image: conversion-service:dev
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
           env:
